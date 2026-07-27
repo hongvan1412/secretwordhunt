@@ -1,0 +1,930 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Secret Code Game - Word Search Game</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- FontAwesome Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Mammoth.js for DOCX parsing -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/mammoth/1.6.0/mammoth.browser.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <!-- Google Font -->
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Nunito', sans-serif;
+            background: linear-gradient(135deg, #e0f2fe 0%, #c7d2fe 50%, #fbcfe8 100%);
+            min-height: 100vh;
+            user-select: none;
+            color: #1e293b;
+        }
+
+        .font-game {
+            font-family: 'Fredoka', cursive;
+        }
+
+        /* House Roof Clip Path & Styling */
+        .house-roof {
+            width: 100%;
+            height: 70px;
+            background: linear-gradient(135deg, #ff6b6b, #f97316);
+            clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.15);
+        }
+
+        .house-body {
+            border-bottom-left-radius: 1.5rem;
+            border-bottom-right-radius: 1.5rem;
+            background: #ffffff;
+            box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04);
+        }
+
+        /* Word Search Grid Cells */
+        .grid-cell {
+            aspect-ratio: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 1.1rem;
+            cursor: pointer;
+            transition: all 0.15s ease;
+            border-radius: 0.5rem;
+            color: #1e293b;
+            background-color: #ffffff;
+            border: 1.5px solid #cbd5e1;
+        }
+
+        @media (min-width: 768px) {
+            .grid-cell {
+                font-size: 1.25rem;
+            }
+        }
+
+        .grid-cell:hover {
+            background-color: #fef08a;
+            color: #854d0e;
+            transform: scale(1.05);
+            border-color: #fde047;
+        }
+
+        .grid-cell.selecting {
+            background-color: #f59e0b !important;
+            color: #ffffff !important;
+            box-shadow: 0 0 12px rgba(245, 158, 11, 0.8);
+            border-color: #d97706 !important;
+        }
+
+        .grid-cell.found {
+            background-color: #10b981 !important;
+            color: #ffffff !important;
+            border-color: #059669 !important;
+            animation: pulse 0.4s ease-in-out;
+        }
+
+        .grid-cell.hint-highlight {
+            background-color: #a855f7 !important;
+            color: #ffffff !important;
+            animation: hintPulse 1.2s infinite alternate;
+            border: 2px solid #c084fc !important;
+            box-shadow: 0 0 12px #c084fc;
+        }
+
+        @keyframes hintPulse {
+            0% { transform: scale(1); box-shadow: 0 0 5px #c084fc; }
+            100% { transform: scale(1.12); box-shadow: 0 0 15px #e879f9; }
+        }
+
+        /* Custom Scrollbar */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(0,0,0,0.2);
+            border-radius: 10px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: rgba(0,0,0,0.3);
+        }
+
+        /* Modal Overlay */
+        .modal-bg {
+            background: rgba(15, 23, 42, 0.45);
+            backdrop-filter: blur(6px);
+        }
+    </style>
+</head>
+<body class="text-slate-800 flex flex-col min-h-screen p-2 sm:p-4">
+
+    <!-- TOP HEADER BAR -->
+    <header class="max-w-7xl w-full mx-auto mb-4 flex flex-col sm:flex-row justify-between items-center gap-3 bg-white/80 backdrop-blur-md p-3 sm:p-4 rounded-2xl border border-white/80 shadow-lg">
+        <div class="flex items-center gap-3">
+            <div class="bg-amber-400 text-slate-900 p-3 rounded-xl font-bold text-2xl shadow-md">
+                <i class="fa-solid fa-house-lock"></i>
+            </div>
+            <div>
+                <h1 class="font-game text-2xl sm:text-3xl font-bold text-amber-500 tracking-wide drop-shadow-sm">SECRET CODE GAME</h1>
+                <p class="text-xs sm:text-sm text-indigo-900 font-semibold">Secret Code Game - Interactive Word Search Game</p>
+            </div>
+        </div>
+
+        <!-- Timer & Controls -->
+        <div class="flex flex-wrap items-center gap-2 sm:gap-4">
+            <div class="bg-indigo-50 border border-indigo-200 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm">
+                <i class="fa-solid fa-users text-indigo-600"></i>
+                <span id="displayTeamName" class="font-bold text-indigo-950">Team</span>
+            </div>
+            
+            <div class="bg-emerald-50 border border-emerald-200 px-4 py-2 rounded-xl flex items-center gap-2 shadow-sm">
+                <i class="fa-solid fa-stopwatch text-emerald-600"></i>
+                <span id="timerDisplay" class="font-mono text-xl font-bold text-emerald-800">00:00</span>
+            </div>
+
+            <button id="btnDocxModal" class="bg-emerald-500 hover:bg-emerald-600 text-white font-bold px-3 py-2 rounded-xl text-sm transition flex items-center gap-2 shadow-md">
+                <i class="fa-solid fa-file-word"></i> <span class="hidden md:inline">Import .DOCX</span>
+            </button>
+
+            <button id="btnLeaderboard" class="bg-amber-400 hover:bg-amber-500 text-slate-900 font-bold px-3 py-2 rounded-xl text-sm transition flex items-center gap-2 shadow-md">
+                <i class="fa-solid fa-trophy"></i> <span class="hidden md:inline">Leaderboard</span>
+            </button>
+
+            <button id="btnRestart" class="bg-indigo-500 hover:bg-indigo-600 text-white font-bold px-3 py-2 rounded-xl text-sm transition flex items-center gap-2 shadow-md" title="Restart Game">
+                <i class="fa-solid fa-rotate-right"></i>
+            </button>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="max-w-7xl w-full mx-auto flex-1 flex flex-col lg:flex-row gap-6">
+        
+        <!-- LEFT 2/3: HOUSE CONTAINER WITH WORD SEARCH GRID -->
+        <section class="w-full lg:w-2/3 flex flex-col items-center">
+            <div class="w-full max-w-2xl">
+                <!-- House Roof -->
+                <div class="relative">
+                    <div class="house-roof relative flex items-center justify-center">
+                        <span class="text-white font-game text-lg sm:text-xl font-bold drop-shadow-md mt-6">
+                            <i class="fa-solid fa-key mr-1 text-amber-200"></i> SECRET CODE HOUSE
+                        </span>
+                    </div>
+                    <!-- Roof Chimney Decor -->
+                    <div class="absolute -top-2 right-12 w-8 h-10 bg-amber-700 rounded-t-md -z-10 border-t-2 border-amber-500"></div>
+                </div>
+
+                <!-- House Body containing Grid -->
+                <div class="house-body p-4 sm:p-6 border-t-4 border-amber-400">
+                    <!-- Instruction Banner -->
+                    <div class="mb-3 text-center text-xs sm:text-sm text-amber-900 font-semibold bg-amber-50 py-1.5 px-3 rounded-lg border border-amber-200 flex items-center justify-center gap-2">
+                        <i class="fa-solid fa-hand-pointer text-amber-600"></i>
+                        <span>Drag mouse or swipe across adjacent letters to select keywords (Horizontal, Vertical, Diagonal)</span>
+                    </div>
+
+                    <!-- The Letters Grid -->
+                    <div id="wordGrid" class="grid gap-1 sm:gap-1.5 touch-none select-none p-2 bg-indigo-50/70 rounded-xl border border-indigo-200 shadow-inner">
+                        <!-- Grid cells injected dynamically via JS -->
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- RIGHT 1/3: QUESTIONS / CLUES PANEL -->
+        <section class="w-full lg:w-1/3 flex flex-col">
+            <div class="bg-white/80 backdrop-blur-md border border-white/90 rounded-2xl p-4 sm:p-5 flex-1 flex flex-col shadow-xl">
+                <div class="flex items-center justify-between border-b border-indigo-100 pb-3 mb-4">
+                    <h2 class="font-game text-xl font-bold text-indigo-900 flex items-center gap-2">
+                        <i class="fa-solid fa-circle-question text-amber-500"></i> CLUES & QUESTIONS
+                    </h2>
+                    <span id="progressBadge" class="bg-indigo-100 text-indigo-800 font-bold px-3 py-1 rounded-full text-xs border border-indigo-200">
+                        0 / 0 Completed
+                    </span>
+                </div>
+
+                <!-- Clues List -->
+                <div id="cluesList" class="flex-1 overflow-y-auto space-y-3 pr-1 max-h-[550px] lg:max-h-[calc(100vh-220px)]">
+                    <!-- Clue Cards injected dynamically -->
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <!-- MODAL 1: TEAM SETUP & GAME START -->
+    <div id="setupModal" class="fixed inset-0 modal-bg flex items-center justify-center p-4 z-50">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-md w-full p-6 text-center shadow-2xl">
+            <div class="w-16 h-16 bg-amber-400 text-slate-900 rounded-2xl flex items-center justify-center mx-auto text-3xl font-bold mb-4 shadow-lg">
+                <i class="fa-solid fa-gamepad"></i>
+            </div>
+            <h2 class="font-game text-2xl font-bold text-amber-500 mb-2">START SECRET CODE GAME</h2>
+            <p class="text-sm text-slate-600 mb-6">Enter your team name to start the timer and compete on the leaderboard!</p>
+            
+            <form id="setupForm" onsubmit="startGame(event)">
+                <div class="mb-5 text-left">
+                    <label class="block text-xs font-bold text-indigo-900 uppercase mb-2">Team / Player Name:</label>
+                    <input type="text" id="teamNameInput" required placeholder="Enter team name (e.g. Golden Dragons)" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-3 text-slate-800 placeholder-slate-400 focus:outline-none focus:border-amber-400 focus:bg-white text-sm">
+                </div>
+                <button type="submit" class="w-full bg-gradient-to-r from-amber-400 to-orange-400 hover:from-amber-500 hover:to-orange-500 text-slate-950 font-extrabold py-3.5 rounded-xl text-base shadow-lg transition transform active:scale-95">
+                    <i class="fa-solid fa-play mr-2"></i> START GAME NOW
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL 2: DOCX IMPORT & CUSTOM WORDLIST -->
+    <div id="docxModal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 text-slate-800 shadow-2xl">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 class="font-game text-xl font-bold text-emerald-600 flex items-center gap-2">
+                    <i class="fa-solid fa-file-word"></i> Import Questions from .DOCX
+                </h3>
+                <button onclick="closeModal('docxModal')" class="text-slate-400 hover:text-slate-600 text-lg px-2"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <p class="text-xs text-slate-600 mb-4 leading-relaxed">
+                Upload a Word (.docx) file containing clues and matching keywords. The system will automatically generate a new word grid!
+            </p>
+
+            <!-- File Upload Box -->
+            <div class="border-2 border-dashed border-slate-300 rounded-xl p-6 text-center hover:border-emerald-500 transition cursor-pointer mb-4 bg-slate-50" onclick="document.getElementById('docxFileInput').click()">
+                <i class="fa-solid fa-cloud-arrow-up text-4xl text-emerald-500 mb-2"></i>
+                <p class="text-sm font-semibold text-slate-700">Click here to select a .docx file</p>
+                <p class="text-xs text-slate-500 mt-1" id="fileNameDisplay">Standard Word document format</p>
+                <input type="file" id="docxFileInput" accept=".docx" class="hidden" onchange="handleDocxUpload(event)">
+            </div>
+
+            <!-- Format Guide -->
+            <div class="bg-indigo-50 border border-indigo-200 p-3.5 rounded-xl mb-5 text-xs">
+                <p class="font-bold text-indigo-900 mb-1"><i class="fa-solid fa-circle-info mr-1"></i> Word File Format Guide:</p>
+                <p class="text-slate-700">Each line should be formatted as: <code class="bg-white border border-indigo-200 px-1 py-0.5 rounded text-emerald-700 font-bold">Clue question? | KEYWORD</code></p>
+                <p class="text-slate-500 mt-1 italic">Example: What animal is the king of the jungle? | LION</p>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="loadSampleWordList()" class="flex-1 bg-slate-200 hover:bg-slate-300 text-slate-800 font-bold py-2.5 rounded-xl text-xs transition">
+                    Restore Default Words
+                </button>
+                <button onclick="closeModal('docxModal')" class="flex-1 bg-emerald-500 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs transition">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 3: LEADERBOARD -->
+    <div id="leaderboardModal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-lg w-full p-6 text-slate-800 shadow-2xl flex flex-col max-h-[85vh]">
+            <div class="flex justify-between items-center mb-4 border-b border-slate-100 pb-3">
+                <h3 class="font-game text-xl font-bold text-amber-500 flex items-center gap-2">
+                    <i class="fa-solid fa-trophy"></i> LEADERBOARD
+                </h3>
+                <button onclick="closeModal('leaderboardModal')" class="text-slate-400 hover:text-slate-600 text-lg px-2"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+
+            <!-- Leaderboard Table -->
+            <div class="overflow-y-auto flex-1 mb-4 pr-1">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead>
+                        <tr class="border-b border-slate-200 text-slate-500 text-xs uppercase font-bold">
+                            <th class="py-2 px-3">Rank</th>
+                            <th class="py-2 px-3">Team</th>
+                            <th class="py-2 px-3 text-center">Score</th>
+                            <th class="py-2 px-3 text-right">Time</th>
+                        </tr>
+                    </thead>
+                    <tbody id="leaderboardBody">
+                        <!-- Injected via JS -->
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="flex justify-between items-center border-t border-slate-100 pt-3">
+                <button onclick="openPasswordModal()" class="text-xs text-rose-500 hover:text-rose-600 font-bold flex items-center gap-1">
+                    <i class="fa-solid fa-trash-can"></i> Clear Leaderboard
+                </button>
+                <button onclick="closeModal('leaderboardModal')" class="bg-slate-200 hover:bg-slate-300 px-4 py-2 rounded-xl text-xs font-bold text-slate-700">
+                    Close
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 4: PASSWORD FOR DELETING LEADERBOARD -->
+    <div id="passwordModal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white border border-slate-200 rounded-2xl max-w-sm w-full p-6 text-slate-800 shadow-2xl">
+            <h3 class="font-game text-lg font-bold text-rose-500 mb-2 flex items-center gap-2">
+                <i class="fa-solid fa-shield-halved"></i> Password Verification
+            </h3>
+            <p class="text-xs text-slate-600 mb-4">Enter admin password to clear all leaderboard data.</p>
+            
+            <input type="password" id="adminPasswordInput" placeholder="Enter password..." class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-800 placeholder-slate-400 text-sm focus:outline-none focus:border-rose-500 mb-4">
+            
+            <p id="passwordError" class="text-xs text-rose-500 font-bold hidden mb-3"><i class="fa-solid fa-circle-exclamation mr-1"></i> Incorrect password!</p>
+
+            <div class="flex gap-2">
+                <button onclick="closeModal('passwordModal')" class="flex-1 bg-slate-200 hover:bg-slate-300 py-2 rounded-xl text-xs font-bold text-slate-700">
+                    Cancel
+                </button>
+                <button onclick="clearLeaderboard()" class="flex-1 bg-rose-500 hover:bg-rose-600 py-2 rounded-xl text-xs font-bold text-white">
+                    Confirm Clear
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL 5: VICTORY CELEBRATION -->
+    <div id="victoryModal" class="fixed inset-0 modal-bg hidden flex items-center justify-center p-4 z-50">
+        <div class="bg-white border-2 border-amber-400 rounded-2xl max-w-md w-full p-6 text-center text-slate-800 shadow-2xl transform scale-105">
+            <div class="w-20 h-20 bg-amber-400 text-slate-900 rounded-full flex items-center justify-center mx-auto text-4xl font-extrabold mb-3 shadow-xl">
+                <i class="fa-solid fa-crown"></i>
+            </div>
+            <h2 class="font-game text-2xl font-bold text-amber-500 mb-1">CONGRATULATIONS!</h2>
+            <p class="text-sm text-slate-600 mb-4">Team <span id="victoryTeamName" class="font-bold text-emerald-600">---</span> has unlocked all the ciphers!</p>
+            
+            <div class="bg-indigo-50/80 rounded-xl p-4 mb-6 flex justify-around border border-indigo-100">
+                <div>
+                    <p class="text-xs text-slate-500 font-semibold">TOTAL SCORE</p>
+                    <p id="victoryScore" class="font-game text-2xl font-bold text-amber-500">1000</p>
+                    <p id="victoryHintPenalty" class="text-[10px] text-purple-600 font-semibold mt-0.5">(No hints used!)</p>
+                </div>
+                <div class="border-r border-indigo-200"></div>
+                <div>
+                    <p class="text-xs text-slate-500 font-semibold">TOTAL TIME</p>
+                    <p id="victoryTime" class="font-mono text-2xl font-bold text-emerald-600">00:00</p>
+                </div>
+            </div>
+
+            <div class="flex gap-3">
+                <button onclick="showLeaderboardFromVictory()" class="flex-1 bg-amber-400 hover:bg-amber-500 text-slate-950 font-bold py-3 rounded-xl text-xs transition shadow">
+                    <i class="fa-solid fa-trophy mr-1"></i> View Leaderboard
+                </button>
+                <button onclick="restartGame()" class="flex-1 bg-indigo-500 hover:bg-indigo-600 text-white font-bold py-3 rounded-xl text-xs transition shadow">
+                    <i class="fa-solid fa-rotate-right mr-1"></i> Play Again
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Default Question & Answer list (Fuels Topic translated to English)
+        const DEFAULT_WORD_SET = [
+            { question: "A solid fuel derived from tree trunks and branches, commonly used for cooking.", word: "WOOD" },
+            { question: "A black solid fuel extracted from mines, used in thermal power generation.", word: "COAL" },
+            { question: "A liquid fuel extracted from deep underground or beneath the seabed.", word: "PETROLEUM" },
+            { question: "A gaseous fuel commonly used for cooking and electricity generation.", word: "NATURALGAS" },
+            { question: "A liquid fuel widely used for motorcycles and cars.", word: "GASOLINE" },
+            { question: "A liquid fuel that can be produced from the fermentation of starch or sugar.", word: "ETHANOL" }
+        ];
+
+        let currentWordSet = [...DEFAULT_WORD_SET];
+        let gridSize = 10; // Fixed 10x10 Grid
+        let gridMatrix = [];
+        let placedWords = []; // { word, coords: [{r, c}], found: false }
+        
+        let teamName = "Team";
+        let timerInterval = null;
+        let secondsElapsed = 0;
+        let isGameActive = false;
+
+        // Selection Dragging State
+        let isSelecting = false;
+        let selectionStartCell = null;
+        let selectedCells = [];
+
+        // Clean String for Word Search
+        function cleanWord(str) {
+            return str.normalize("NFD")
+                      .replace(/[\u0300-\u036f]/g, "")
+                      .toUpperCase()
+                      .replace(/[^A-Z]/g, "");
+        }
+
+        // Generate Word Search Grid
+        function generateGrid() {
+            gridSize = 10; // Fixed 10x10 Grid
+
+            gridMatrix = Array(gridSize).fill(null).map(() => Array(gridSize).fill(''));
+            placedWords = [];
+
+            // Directions allowed: Horizontal (L->R), Vertical (T->B), Vertical Reverse (B->T), Diagonal (L->R)
+            const directions = [
+                { dr: 0, dc: 1 },   // Horizontal Left to Right
+                { dr: 1, dc: 0 },   // Vertical Top to Bottom
+                { dr: -1, dc: 0 },  // Vertical Bottom to Top
+                { dr: 1, dc: 1 },   // Diagonal Top-Left to Bottom-Right
+                { dr: -1, dc: 1 }   // Diagonal Bottom-Left to Top-Right
+            ];
+
+            currentWordSet.forEach((item, index) => {
+                let cleanKey = cleanWord(item.word);
+                let placed = false;
+                let attempts = 0;
+
+                while (!placed && attempts < 250) {
+                    attempts++;
+                    let dir = directions[Math.floor(Math.random() * directions.length)];
+                    let startR = Math.floor(Math.random() * gridSize);
+                    let startC = Math.floor(Math.random() * gridSize);
+
+                    let endR = startR + dir.dr * (cleanKey.length - 1);
+                    let endC = startC + dir.dc * (cleanKey.length - 1);
+
+                    if (endR >= 0 && endR < gridSize && endC >= 0 && endC < gridSize) {
+                        let canPlace = true;
+                        let coords = [];
+                        for (let i = 0; i < cleanKey.length; i++) {
+                            let r = startR + dir.dr * i;
+                            let c = startC + dir.dc * i;
+                            let cellChar = gridMatrix[r][c];
+
+                            if (cellChar !== '' && cellChar !== cleanKey[i]) {
+                                canPlace = false;
+                                break;
+                            }
+                            coords.push({ r, c });
+                        }
+
+                        if (canPlace) {
+                            coords.forEach((coord, i) => {
+                                gridMatrix[coord.r][coord.c] = cleanKey[i];
+                            });
+                            placedWords.push({
+                                originalWord: item.word,
+                                cleanKey: cleanKey,
+                                question: item.question,
+                                coords: coords,
+                                found: false,
+                                hintUsed: false,
+                                id: index
+                            });
+                            placed = true;
+                        }
+                    }
+                }
+            });
+
+            // Fill empty cells with random letters A-Z
+            const letters = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    if (gridMatrix[r][c] === '') {
+                        gridMatrix[r][c] = letters[Math.floor(Math.random() * letters.length)];
+                    }
+                }
+            }
+
+            renderGridUI();
+            renderCluesUI();
+        }
+
+        // Render the Letter Grid in HTML
+        function renderGridUI() {
+            const gridEl = document.getElementById('wordGrid');
+            gridEl.style.gridTemplateColumns = `repeat(${gridSize}, minmax(0, 1fr))`;
+            gridEl.innerHTML = '';
+
+            for (let r = 0; r < gridSize; r++) {
+                for (let c = 0; c < gridSize; c++) {
+                    const cellBtn = document.createElement('div');
+                    cellBtn.className = 'grid-cell';
+                    cellBtn.dataset.row = r;
+                    cellBtn.dataset.col = c;
+                    cellBtn.textContent = gridMatrix[r][c];
+
+                    // Mouse Events
+                    cellBtn.addEventListener('mousedown', (e) => onCellStart(r, c, e));
+                    cellBtn.addEventListener('mouseenter', () => onCellOver(r, c));
+
+                    // Touch Events
+                    cellBtn.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        onCellStart(r, c, e);
+                    }, { passive: false });
+
+                    gridEl.appendChild(cellBtn);
+                }
+            }
+
+            gridEl.addEventListener('touchmove', (e) => {
+                e.preventDefault();
+                if (!isSelecting) return;
+                let touch = e.touches[0];
+                let target = document.elementFromPoint(touch.clientX, touch.clientY);
+                if (target && target.classList.contains('grid-cell')) {
+                    let r = parseInt(target.dataset.row);
+                    let c = parseInt(target.dataset.col);
+                    onCellOver(r, c);
+                }
+            }, { passive: false });
+        }
+
+        // Render Clues / Question Cards
+        function renderCluesUI() {
+            const listEl = document.getElementById('cluesList');
+            listEl.innerHTML = '';
+
+            placedWords.forEach((item, idx) => {
+                const card = document.createElement('div');
+                card.id = `clue-card-${item.id}`;
+                card.className = `p-3.5 rounded-xl border transition-all duration-300 ${
+                    item.found 
+                    ? 'bg-emerald-50 border-emerald-300 text-emerald-950 shadow-sm' 
+                    : 'bg-white border-slate-200 hover:border-indigo-300 text-slate-800 shadow-sm'
+                }`;
+
+                card.innerHTML = `
+                    <div class="flex items-start justify-between gap-2 mb-1.5">
+                        <span class="font-bold text-xs uppercase tracking-wider ${item.found ? 'text-emerald-600' : 'text-indigo-600'}">
+                            Clue #${idx + 1}
+                        </span>
+                        <div class="flex items-center gap-1.5">
+                            ${!item.found ? `
+                                <button onclick="useHint(${item.id})" ${item.hintUsed ? 'disabled' : ''} 
+                                        class="${item.hintUsed ? 'bg-fuchsia-100 text-fuchsia-400 border-fuchsia-200 cursor-not-allowed' : 'bg-fuchsia-500 hover:bg-fuchsia-600 text-white active:scale-95'} text-[10px] font-bold px-2 py-0.5 rounded-md border flex items-center gap-1 transition shadow-sm">
+                                    <i class="fa-solid fa-lightbulb"></i>
+                                    ${item.hintUsed ? 'Hint (-50%)' : 'Hint (-50% Pts)'}
+                                </button>
+                            ` : ''}
+                            <span class="badge-status text-[10px] font-extrabold px-2 py-0.5 rounded-md ${
+                                item.found ? 'bg-emerald-500 text-white' : 'bg-slate-100 text-slate-500 border border-slate-200'
+                            }">
+                                ${item.found ? '<i class="fa-solid fa-check mr-1"></i>FOUND' : '<i class="fa-solid fa-lock mr-1"></i>CIPHER'}
+                            </span>
+                        </div>
+                    </div>
+                    <p class="text-xs sm:text-sm font-semibold leading-relaxed mb-2 ${item.found ? 'text-emerald-900' : 'text-slate-700'}">${item.question}</p>
+                    <div class="text-xs font-mono font-bold flex items-center gap-2">
+                        <span class="text-slate-500 font-sans text-[11px]">Keyword:</span>
+                        <span class="word-reveal tracking-widest px-2 py-1 rounded ${
+                            item.found ? 'bg-emerald-100 text-emerald-800 border border-emerald-300 text-sm font-extrabold' : 'bg-slate-100 text-slate-400 border border-slate-200'
+                        }">
+                            ${item.found ? item.cleanKey : '? '.repeat(item.cleanKey.length).trim()}
+                        </span>
+                    </div>
+                `;
+                listEl.appendChild(card);
+            });
+
+            updateProgressBadge();
+        }
+
+        function useHint(id) {
+            if (!isGameActive) return;
+            let wordObj = placedWords.find(w => w.id === id);
+            if (!wordObj || wordObj.found || wordObj.hintUsed) return;
+
+            wordObj.hintUsed = true;
+
+            // Highlight the starting letter cell on the grid
+            let startCoord = wordObj.coords[0];
+            let cellEl = document.querySelector(`.grid-cell[data-row="${startCoord.r}"][data-col="${startCoord.c}"]`);
+            if (cellEl) {
+                cellEl.classList.add('hint-highlight');
+            }
+
+            renderCluesUI();
+        }
+
+        function updateProgressBadge() {
+            const foundCount = placedWords.filter(w => w.found).length;
+            const total = placedWords.length;
+            document.getElementById('progressBadge').textContent = `${foundCount} / ${total} Completed`;
+        }
+
+        function onCellStart(r, c, e) {
+            if (!isGameActive) return;
+            isSelecting = true;
+            selectionStartCell = { r, c };
+            highlightSelectedCells([selectionStartCell]);
+        }
+
+        function onCellOver(r, c) {
+            if (!isSelecting || !selectionStartCell) return;
+
+            let dr = r - selectionStartCell.r;
+            let dc = c - selectionStartCell.c;
+
+            if (dr === 0 || dc === 0 || Math.abs(dr) === Math.abs(dc)) {
+                let steps = Math.max(Math.abs(dr), Math.abs(dc));
+                let stepR = dr === 0 ? 0 : dr / steps;
+                let stepC = dc === 0 ? 0 : dc / steps;
+
+                let lineCoords = [];
+                for (let i = 0; i <= steps; i++) {
+                    lineCoords.push({
+                        r: selectionStartCell.r + stepR * i,
+                        c: selectionStartCell.c + stepC * i
+                    });
+                }
+                highlightSelectedCells(lineCoords);
+            }
+        }
+
+        function onSelectionEnd() {
+            if (!isSelecting) return;
+            isSelecting = false;
+
+            if (selectedCells.length > 0) {
+                checkSelectedWord(selectedCells);
+            }
+
+            clearSelectionHighlights();
+            selectionStartCell = null;
+            selectedCells = [];
+        }
+
+        document.addEventListener('mouseup', onSelectionEnd);
+        document.addEventListener('touchend', onSelectionEnd);
+
+        function highlightSelectedCells(coords) {
+            clearSelectionHighlights();
+            selectedCells = coords;
+
+            coords.forEach(coord => {
+                let cellEl = document.querySelector(`.grid-cell[data-row="${coord.r}"][data-col="${coord.c}"]`);
+                if (cellEl && !cellEl.classList.contains('found')) {
+                    cellEl.classList.add('selecting');
+                }
+            });
+        }
+
+        function clearSelectionHighlights() {
+            document.querySelectorAll('.grid-cell.selecting').forEach(cell => {
+                cell.classList.remove('selecting');
+            });
+        }
+
+        function checkSelectedWord(coords) {
+            let formedWord = coords.map(c => gridMatrix[c.r][c.c]).join('');
+
+            placedWords.forEach(pw => {
+                if (!pw.found) {
+                    let isMatch = false;
+
+                    if (coords.length === pw.coords.length) {
+                        let matchForward = coords.every((c, idx) => c.r === pw.coords[idx].r && c.c === pw.coords[idx].c);
+                        let matchBackward = coords.every((c, idx) => c.r === pw.coords[pw.coords.length - 1 - idx].r && c.c === pw.coords[pw.coords.length - 1 - idx].c);
+                        if (matchForward || matchBackward) isMatch = true;
+                    }
+
+                    if (isMatch || formedWord === pw.cleanKey) {
+                        markWordAsFound(pw);
+                    }
+                }
+            });
+        }
+
+        function markWordAsFound(wordObj) {
+            wordObj.found = true;
+
+            wordObj.coords.forEach(coord => {
+                let cellEl = document.querySelector(`.grid-cell[data-row="${coord.r}"][data-col="${coord.c}"]`);
+                if (cellEl) {
+                    cellEl.classList.remove('selecting', 'hint-highlight');
+                    cellEl.classList.add('found');
+                }
+            });
+
+            renderCluesUI();
+
+            if (placedWords.every(w => w.found)) {
+                handleVictory();
+            }
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            secondsElapsed = 0;
+            updateTimerDisplay();
+            timerInterval = setInterval(() => {
+                secondsElapsed++;
+                updateTimerDisplay();
+            }, 1000);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+        }
+
+        function updateTimerDisplay() {
+            let mins = Math.floor(secondsElapsed / 60).toString().padStart(2, '0');
+            let secs = (secondsElapsed % 60).toString().padStart(2, '0');
+            document.getElementById('timerDisplay').textContent = `${mins}:${secs}`;
+        }
+
+        function startGame(e) {
+            if (e) e.preventDefault();
+            let inputName = document.getElementById('teamNameInput').value.trim();
+            if (!inputName) return;
+
+            teamName = inputName;
+            document.getElementById('displayTeamName').textContent = teamName;
+            closeModal('setupModal');
+
+            isGameActive = true;
+            generateGrid();
+            startTimer();
+        }
+
+        function restartGame() {
+            closeModal('victoryModal');
+            document.getElementById('setupModal').classList.remove('hidden');
+            stopTimer();
+            isGameActive = false;
+        }
+
+        document.getElementById('btnRestart').addEventListener('click', restartGame);
+
+        function handleVictory() {
+            stopTimer();
+            isGameActive = false;
+
+            const BASE_POINTS_PER_WORD = 200;
+            let totalEarned = 0;
+            let hintsUsedCount = 0;
+
+            placedWords.forEach(w => {
+                if (w.hintUsed) {
+                    totalEarned += (BASE_POINTS_PER_WORD / 2); // 50% penalty for using hint
+                    hintsUsedCount++;
+                } else {
+                    totalEarned += BASE_POINTS_PER_WORD;
+                }
+            });
+
+            let timePenalty = secondsElapsed * 2;
+            let finalScore = Math.max(50, totalEarned - timePenalty);
+
+            confetti({
+                particleCount: 120,
+                spread: 70,
+                origin: { y: 0.6 }
+            });
+
+            document.getElementById('victoryTeamName').textContent = teamName;
+            document.getElementById('victoryScore').textContent = finalScore;
+            document.getElementById('victoryTime').textContent = document.getElementById('timerDisplay').textContent;
+
+            let hintBreakdownEl = document.getElementById('victoryHintPenalty');
+            if (hintBreakdownEl) {
+                let hintDeduction = hintsUsedCount * (BASE_POINTS_PER_WORD / 2);
+                hintBreakdownEl.textContent = hintsUsedCount > 0 
+                    ? `(-${hintDeduction} pts for ${hintsUsedCount} hint${hintsUsedCount > 1 ? 's' : ''})`
+                    : '(No hints used!)';
+            }
+
+            saveToLeaderboard(teamName, finalScore, secondsElapsed);
+            
+            setTimeout(() => {
+                document.getElementById('victoryModal').classList.remove('hidden');
+            }, 600);
+        }
+
+        function saveToLeaderboard(name, score, timeInSec) {
+            let records = JSON.parse(localStorage.getItem('cipher_hunt_leaderboard') || '[]');
+            records.push({
+                name: name,
+                score: score,
+                time: timeInSec,
+                date: new Date().toLocaleDateString('en-US')
+            });
+
+            records.sort((a, b) => b.score - a.score || a.time - b.time);
+            localStorage.setItem('cipher_hunt_leaderboard', JSON.stringify(records));
+        }
+
+        function renderLeaderboardUI() {
+            let records = JSON.parse(localStorage.getItem('cipher_hunt_leaderboard') || '[]');
+            const tbody = document.getElementById('leaderboardBody');
+            tbody.innerHTML = '';
+
+            if (records.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="4" class="py-6 text-center text-slate-400 italic">No leaderboard records yet</td></tr>`;
+                return;
+            }
+
+            records.forEach((rec, idx) => {
+                let mins = Math.floor(rec.time / 60).toString().padStart(2, '0');
+                let secs = (rec.time % 60).toString().padStart(2, '0');
+
+                let rankBadge = `<span class="font-bold text-slate-400">#${idx + 1}</span>`;
+                if (idx === 0) rankBadge = `<i class="fa-solid fa-crown text-amber-500 text-lg"></i>`;
+                else if (idx === 1) rankBadge = `<i class="fa-solid fa-medal text-slate-400 text-base"></i>`;
+                else if (idx === 2) rankBadge = `<i class="fa-solid fa-medal text-amber-700 text-base"></i>`;
+
+                let tr = document.createElement('tr');
+                tr.className = "border-b border-slate-200 hover:bg-indigo-50/50 transition";
+                tr.innerHTML = `
+                    <td class="py-2.5 px-3">${rankBadge}</td>
+                    <td class="py-2.5 px-3 font-bold text-slate-800">${rec.name}</td>
+                    <td class="py-2.5 px-3 text-center font-bold text-amber-600">${rec.score}</td>
+                    <td class="py-2.5 px-3 text-right font-mono text-emerald-700 font-bold text-xs">${mins}:${secs}</td>
+                `;
+                tbody.appendChild(tr);
+            });
+        }
+
+        document.getElementById('btnLeaderboard').addEventListener('click', () => {
+            renderLeaderboardUI();
+            document.getElementById('leaderboardModal').classList.remove('hidden');
+        });
+
+        function showLeaderboardFromVictory() {
+            closeModal('victoryModal');
+            renderLeaderboardUI();
+            document.getElementById('leaderboardModal').classList.remove('hidden');
+        }
+
+        // Password Protected Leaderboard Reset
+        function openPasswordModal() {
+            document.getElementById('passwordError').classList.add('hidden');
+            document.getElementById('adminPasswordInput').value = '';
+            document.getElementById('passwordModal').classList.remove('hidden');
+        }
+
+        function clearLeaderboard() {
+            let pwd = document.getElementById('adminPasswordInput').value;
+            if (pwd === "Nguyendu@123") {
+                localStorage.removeItem('cipher_hunt_leaderboard');
+                renderLeaderboardUI();
+                closeModal('passwordModal');
+            } else {
+                document.getElementById('passwordError').classList.remove('hidden');
+            }
+        }
+
+        // DOCX File Parsing
+        document.getElementById('btnDocxModal').addEventListener('click', () => {
+            document.getElementById('docxModal').classList.remove('hidden');
+        });
+
+        function handleDocxUpload(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            document.getElementById('fileNameDisplay').textContent = file.name;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const arrayBuffer = e.target.result;
+                mammoth.extractRawText({ arrayBuffer: arrayBuffer })
+                    .then(result => {
+                        parseDocxTextContent(result.value);
+                    })
+                    .catch(err => {
+                        console.error("Error reading DOCX file:", err);
+                    });
+            };
+            reader.readAsArrayBuffer(file);
+        }
+
+        function parseDocxTextContent(rawText) {
+            let lines = rawText.split('\n').map(l => l.trim()).filter(l => l.length > 0);
+            let parsedWords = [];
+
+            lines.forEach(line => {
+                let parts = line.split('|');
+                if (parts.length >= 2) {
+                    let q = parts[0].trim();
+                    let w = parts[1].trim();
+                    if (q && w) parsedWords.push({ question: q, word: w });
+                } else if (line.includes(':')) {
+                    let colonParts = line.split(':');
+                    let w = colonParts[0].trim();
+                    let q = colonParts.slice(1).join(':').trim();
+                    if (q && w) parsedWords.push({ question: q, word: w });
+                }
+            });
+
+            if (parsedWords.length > 0) {
+                currentWordSet = parsedWords;
+                closeModal('docxModal');
+                generateGrid();
+                startTimer();
+            }
+        }
+
+        function loadSampleWordList() {
+            currentWordSet = [...DEFAULT_WORD_SET];
+            document.getElementById('fileNameDisplay').textContent = "Default words restored";
+            closeModal('docxModal');
+            generateGrid();
+            startTimer();
+        }
+
+        function closeModal(id) {
+            document.getElementById(id).classList.add('hidden');
+        }
+
+        window.onload = function() {
+            document.getElementById('setupModal').classList.remove('hidden');
+        };
+    </script>
+</body>
+</html>
